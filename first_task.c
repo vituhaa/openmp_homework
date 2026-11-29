@@ -16,15 +16,15 @@ int hit_rate(double x, double y){
     return 0;
 }
 
-int routine(int my_rank, int blocks, int tail)
+long long routine(int my_rank, long long blocks, long long tail)
 {
-    int points = blocks + (my_rank < tail ? 1 : 0);
-    int circle_points_counter = 0;
-    for (int i = 0; i < points; i++)
+    long long points = blocks + (my_rank < tail ? 1 : 0);
+    long long circle_points_counter = 0;
+    for (long long i = 0; i < points; i++)
     {
         double x = (double)rand() / RAND_MAX * 2.0;
         double y = (double)rand() / RAND_MAX * 2.0;
-	    
+
         if (hit_rate(x, y) == 1)
         {
             circle_points_counter += 1;
@@ -39,29 +39,29 @@ int main(int argc, char** argv){
         printf("Error: wrong number of arguments\n");
         return 1;
     }
-    int n = strtol(argv[1], NULL, 10);
-    int thread_count = strtol(argv[2], NULL, 10);
+    long long n = strtol(argv[1], NULL, 10);
+    long long thread_count = strtol(argv[2], NULL, 10);
 
-    int blocks = n / thread_count;
-    int tail = n % thread_count;
+    long long blocks = n / thread_count;
+    long long tail = n % thread_count;
 
+    long long all_circle_points = 0;
     srand(time(NULL));
-
-    // прагмы параллельные
-    // у каждого потока свой локальный счётчик будет объявлен
-    // функция будет знать про этот счётчик
-    int all_circle_points = 0;
     
     #pragma omp parallel num_threads(thread_count)
     {
         int my_rank = omp_get_thread_num();
 
-        int thread_circle_points = routine(my_rank, blocks, tail);
+        long long thread_circle_points = routine(my_rank, blocks, tail);
 
         #pragma omp atomic
         all_circle_points += thread_circle_points;
     }
+    printf("All circle points = %lld\n", all_circle_points);
+
     double pi = 4.0 * (double)all_circle_points / (double)n;
     printf("%f\n", pi);
+    printf("Total points: %lld\n", n);
+    printf("Points inside circle: %lld\n", all_circle_points);
     return 0;
 }
