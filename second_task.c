@@ -6,34 +6,42 @@
 
 #define TASK_THRESHOLD 4096
 
+// структура для точек
 typedef struct {
     double x;
     double y;
 } Points;
 
+// структура для многоугольника 
 typedef struct {
     Points *vertexes;
     long long count;
 } Hull;
 
+// структура для касательных
 typedef struct {
     long long left;
     long long right;
 } Tangent;
 
-// для генерации входящих точек
+// для генерации входящих точек числами от 1 до 10
 double random_generator(void){
     return 1.0 + ((double)rand() / (double)RAND_MAX) * 9.0;
 }
 
+// понадобится для сортировки чисел в qsort
 int compare(const void *_a, const void *_b){
     Points *a = (Points *) _a;
     Points *b = (Points *) _b;
-    if (b->x < a->x) return 1;
+    if (b->x < a->x) return 1; // сравнение иксов точек
     if (b->x > a->x) return -1;
     return 0;
 }
 
+// определяет где находится точка c относительно прямой ab
+// orientation > 0: c слева/сверху
+// orientation = 0 : a b c лежат на одной прямой
+// orientation < 0: с справа/снизу
 long double orientation(Points a, Points b, Points c){
     return ((long double)b.x - a.x) * ((long double)c.y - a.y) - ((long double)b.y - a.y) * ((long double)c.x - a.x);
 }
@@ -41,7 +49,6 @@ long double orientation(Points a, Points b, Points c){
 // поиск самой правой вершины оболочки
 long long rightmost_index(Hull hull){
     long long index = 0;
-
     for (long long i = 1; i < hull.count; i++){
         if (compare(&hull.vertexes[i], &hull.vertexes[index]) > 0){
             index = i;
@@ -51,11 +58,11 @@ long long rightmost_index(Hull hull){
     return index;
 }
 
+// поиск касательных
 Tangent find_tangent(Hull left, Hull right, int top){
-    long long l = rightmost_index(left);
+    long long l = rightmost_index(left); // крайняя правая в левом подмножестве
+    long long right_end = rightmost_index(right); // крайняя правая в правом подмножестве
     long long r = 0;
-
-    long long right_end = rightmost_index(right);
 
     int side = top ? 1 : -1;
     int changed = 1;
@@ -99,6 +106,7 @@ Tangent find_tangent(Hull left, Hull right, int top){
     Tangent result = {l, r};
     return result;
 }
+
 
 Hull merge_hulls(Hull left, Hull right){
     Hull result = {NULL, 0};
@@ -146,16 +154,16 @@ Hull merge_hulls(Hull left, Hull right){
     return result;
 }
 
+
 Hull preparata_hong(Points *vertexes, long long left, long long right){
     long long n = right - left;
 
     Hull empty = {NULL, 0};
 
+    // случай если количество точек 1 или 2
     if (n <= 2){
         Hull result;
-
         result.vertexes = malloc(n * sizeof(Points));
-
         for (long long i = 0; i < n; i ++){
             result.vertexes[i] = vertexes[left + i];
         }
@@ -180,27 +188,30 @@ Hull preparata_hong(Points *vertexes, long long left, long long right){
     return merge_hulls(leftHull, rightHull);
 }
 
+
 int main(int argc, char** argv){
-    if (argc != 2)
+    if (argc != 3)
     {
         printf("Error: wrong number of arguments\n");
         return 1;
     }
 
+    // входные точки и потоки
     long long n = strtol(argv[1], NULL, 10);
+    double thread_count = strtol(argv[2], NULL, 10);
+
+    omp_set_dynamic(0);
+    omp_set_num_threads(thread_count);
 
     srand(time(NULL));
 
+    // массив для хранения точек
     Points *arr = malloc(n * sizeof(Points));
 
+    // генерация координат с рандомными числами
     for (int i = 0; i < n; i++){
         arr[i].x = random_generator();
         arr[i].y = random_generator();
-    }
-
-    printf("Points:\n");
-    for (int i = 0; i < n; i++){
-        printf("%f %f\n", arr[i].x, arr[i].y);
     }
 
     qsort(arr, n, sizeof(arr[0]), compare);
@@ -213,36 +224,30 @@ int main(int argc, char** argv){
 
     fclose(f);
     
-
     // построение многоугольника
     Hull result = {NULL, 0};
 
+    // замеры времени работы
     double start_time = omp_get_wtime();
-
-    #pragma omp parallel
+    #pragma omp parallel default(none) shared(arr, n, result)
     {
         #pragma omp single
         {
+            int my_rank = omp_get_num_threads();
             result = preparata_hong(arr, 0, n);
         }
     }
-
     double end_time = omp_get_wtime();
+    printf("%lld,", n);
+    printf("%f,", thread_count);
+    printf("%f\n", end_time - start_time);
 
+    // запись точек в файл многоугольника 
     FILE *hull_output = fopen("hull.txt", "w");
-
-    if (hull_output != NULL){
-        for (long long i = 0; i < result.count; i++){
-            fprintf(hull_output, "%.10f %.10f\n",
-                result.vertexes[i].x,
-                result.vertexes[i].y);
-        }
-        fclose(hull_output);
+    for (long long i = 0; i < result.count; i++){
+        fprintf(hull_output, "%.10f %.10f\n", result.vertexes[i].x, result.vertexes[i].y);
     }
-
-    fprintf(stderr, "\nPoints: %lld\n", n);
-    fprintf(stderr, "Hull vertices: %lld\n", result.count);
-    fprintf(stderr, "Time: %.6f seconds\n", end_time - start_time);
+    fclose(hull_output);
 
     free(arr);
     free(result.vertexes);
