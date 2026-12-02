@@ -50,12 +50,13 @@ int main(int argc, char** argv){
 
     long long all_circle_points = 0;
     // srand(time(NULL));
-    
-    start = omp_get_wtime();
     unsigned base_seed = (unsigned)time(NULL);
+    // start = omp_get_wtime();
     #pragma omp parallel num_threads(thread_count)
     {
         int my_rank = omp_get_thread_num();
+
+        start = omp_get_wtime();
 
         long long thread_circle_points = routine(my_rank, blocks, tail, base_seed);
 
