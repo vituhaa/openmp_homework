@@ -16,14 +16,15 @@ int hit_rate(double x, double y){
     return 0;
 }
 
-long long routine(int my_rank, long long blocks, long long tail)
+long long routine(int my_rank, long long blocks, long long tail, unsigned base_seed)
 {
     long long points = blocks + (my_rank < tail ? 1 : 0);
     long long circle_points_counter = 0;
+    unsigned seed = base_seed + (unsigned)my_rank * 1000u;
     for (long long i = 0; i < points; i++)
     {
-        double x = (double)rand() / RAND_MAX * 2.0;
-        double y = (double)rand() / RAND_MAX * 2.0;
+        double x = (double)rand_r(&seed) / RAND_MAX * 2.0;
+        double y = (double)rand_r(&seed) / RAND_MAX * 2.0;
 
         if (hit_rate(x, y) == 1)
         {
@@ -45,23 +46,28 @@ int main(int argc, char** argv){
     long long blocks = n / thread_count;
     long long tail = n % thread_count;
 
+    double start, end;
+
     long long all_circle_points = 0;
-    srand(time(NULL));
+    // srand(time(NULL));
     
+    start = omp_get_wtime();
+    unsigned base_seed = (unsigned)time(NULL);
     #pragma omp parallel num_threads(thread_count)
     {
         int my_rank = omp_get_thread_num();
 
-        long long thread_circle_points = routine(my_rank, blocks, tail);
+        long long thread_circle_points = routine(my_rank, blocks, tail, base_seed);
 
         #pragma omp atomic
         all_circle_points += thread_circle_points;
     }
-    printf("All circle points = %lld\n", all_circle_points);
+    end = omp_get_wtime();
 
     double pi = 4.0 * (double)all_circle_points / (double)n;
-    printf("%f\n", pi);
-    printf("Total points: %lld\n", n);
-    printf("Points inside circle: %lld\n", all_circle_points);
+    printf("%lld,", n);
+    printf("%lld,", thread_count);
+    printf("%f,", pi);
+    printf("%f\n", end - start);
     return 0;
 }
