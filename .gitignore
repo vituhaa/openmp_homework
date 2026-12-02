@@ -3,3 +3,5 @@ CMakeCache.txt
 
 *.png
 *.scv
+*hull.txt
+*output.txt

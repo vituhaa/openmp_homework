@@ -4,8 +4,6 @@
 #include <stdlib.h>
 #include <stdint.h>
 
-#define TASK_THRESHOLD 4096
-
 // структура для точек
 typedef struct {
     double x;
@@ -60,13 +58,21 @@ long long rightmost_index(Hull hull){
 
 // поиск касательных
 Tangent find_tangent(Hull left, Hull right, int top){
-    long long l = rightmost_index(left); // крайняя правая в левом подмножестве
+    long long l = rightmost_index(left); // крайняя правая в левом подмножестве - старт
     long long right_end = rightmost_index(right); // крайняя правая в правом подмножестве
     long long r = 0;
 
-    int side = top ? 1 : -1;
+    int side;
+    if (top == 0){
+        side = -1; // низ
+    } 
+    else{
+        side = 1; // верх
+    }
+
     int changed = 1;
 
+    // поиск касательных для двух оболочек, пока сдвигаем касательную
     while (changed){
         changed = 0;
 
@@ -111,16 +117,17 @@ Tangent find_tangent(Hull left, Hull right, int top){
 Hull merge_hulls(Hull left, Hull right){
     Hull result = {NULL, 0};
 
+    // верхняя и нижняя касательные, получаем индексы
     Tangent top = find_tangent(left, right, 1);
     Tangent bottom = find_tangent(left, right, 0);
 
-    long long total = left.count + right.count;
-
+    long long total = left.count + right.count; // всех точек оболочки для левого и правого подмножеств
     result.vertexes = malloc(total * sizeof(Points));
 
     long long k = 0;
     long long i = 0;
 
+    // проходимся по левой дуге от 0 до bottom.left
     while (1){
         result.vertexes[k++] = left.vertexes[i];
 
@@ -132,6 +139,7 @@ Hull merge_hulls(Hull left, Hull right){
     }
 
     i = bottom.right;
+    // проходимся по правой дуге от bottom.right до top.right
     while (1){
         result.vertexes[k++] = right.vertexes[i];
 
@@ -143,6 +151,7 @@ Hull merge_hulls(Hull left, Hull right){
     }
 
     i = top.left;
+    // проходимся по левой дуге от top.left до 0
     while (i != 0){
         result.vertexes[k++] = left.vertexes[i];
         i = (i + 1) % left.count;
@@ -176,12 +185,15 @@ Hull preparata_hong(Points *vertexes, long long left, long long right){
     Hull leftHull = {NULL, 0};
     Hull rightHull = {NULL, 0};
 
-    #pragma omp task shared(leftHull) firstprivate(vertexes, left, middle)
+    #pragma omp task shared(leftHull) if (n > 1000)
     {
         leftHull = preparata_hong(vertexes, left, middle);
     }
 
-    rightHull = preparata_hong(vertexes, middle, right);
+    #pragma omp task shared(rightHull) if (n > 1000)
+    {
+        rightHull = preparata_hong(vertexes, middle, right);
+    }
 
     #pragma omp taskwait
 
@@ -198,17 +210,16 @@ int main(int argc, char** argv){
 
     // входные точки и потоки
     long long n = strtol(argv[1], NULL, 10);
-    double thread_count = strtol(argv[2], NULL, 10);
+    int thread_count = strtol(argv[2], NULL, 10);
 
     omp_set_dynamic(0);
-    omp_set_num_threads(thread_count);
-
-    srand(time(NULL));
+    // omp_set_num_threads(thread_count);
 
     // массив для хранения точек
     Points *arr = malloc(n * sizeof(Points));
 
     // генерация координат с рандомными числами
+    srand(time(NULL));
     for (int i = 0; i < n; i++){
         arr[i].x = random_generator();
         arr[i].y = random_generator();
@@ -229,17 +240,16 @@ int main(int argc, char** argv){
 
     // замеры времени работы
     double start_time = omp_get_wtime();
-    #pragma omp parallel default(none) shared(arr, n, result)
+    #pragma omp parallel num_threads(thread_count) default(none) shared(arr, n, result)
     {
         #pragma omp single
         {
-            int my_rank = omp_get_num_threads();
             result = preparata_hong(arr, 0, n);
         }
     }
     double end_time = omp_get_wtime();
     printf("%lld,", n);
-    printf("%f,", thread_count);
+    printf("%d,", thread_count);
     printf("%f\n", end_time - start_time);
 
     // запись точек в файл многоугольника 
